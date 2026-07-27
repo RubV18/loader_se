@@ -85,29 +85,37 @@ def linearize(
     steps: list[Step] = []
     visited: set[int] = set()  # diamond ids already turned into a step (anti-cycle)
 
-    # The traversal stack holds (diamond_id, depth) pairs. We seed it with the
-    # diamonds directly reachable from the root, in REVERSE order: the stack is
-    # LIFO, so pushing the first-by-geometry diamond LAST makes it pop FIRST,
-    # giving left-to-right DFS order. This reversed() is the classic
-    # stack-for-DFS subtlety — without it the branches come out mirrored.
+    # The traversal stack holds (diamond_id, depth, source_component_id):
+    # `source` is the component the operation is performed ON — the root for
+    # the start diamonds, the continuing composite afterwards. We thread it
+    # through the traversal because the step must DECLARE its input (schema
+    # 1.1): on a branched model a flat step list cannot otherwise tell which
+    # piece a step opens. The stack is seeded in REVERSE order: it is LIFO, so
+    # pushing the first-by-geometry diamond LAST makes it pop FIRST, giving
+    # left-to-right DFS order. This reversed() is the classic stack-for-DFS
+    # subtlety — without it the branches come out mirrored.
     start_diamonds = _ordered_next_diamonds(graph, root)
-    stack: list[tuple[int, int]] = [(d, 0) for d in reversed(start_diamonds)]
+    stack: list[tuple[int, int, int]] = [
+        (d, 0, root) for d in reversed(start_diamonds)
+    ]
 
     while stack:
-        diamond_id, depth_level = stack.pop()
+        diamond_id, depth_level, source_id = stack.pop()
         if diamond_id in visited:
             continue  # cycle or shared sub-graph: break here, do not loop
         visited.add(diamond_id)
 
         step, continuations = _build_step(
-            graph, diamond_id, index=len(steps) + 1, depth=depth, depth_level=depth_level
+            graph, diamond_id, source_id,
+            index=len(steps) + 1, depth=depth, depth_level=depth_level,
         )
         steps.append(step)
 
-        # Push the children we will descend into. `continuations` lists the
-        # (next_diamond_id) we did NOT cut; pushed reversed for DFS order.
-        for next_diamond in reversed(continuations):
-            stack.append((next_diamond, depth_level + 1))
+        # Push the children we will descend into. `continuations` lists
+        # (next_diamond_id, its_source_component_id) pairs we did NOT cut;
+        # pushed reversed for DFS order.
+        for next_diamond, next_source in reversed(continuations):
+            stack.append((next_diamond, depth_level + 1, next_source))
 
     return tuple(steps)
 
@@ -119,12 +127,17 @@ def linearize(
 def _build_step(
     graph: DisassemblyGraph,
     diamond_id: int,
+    source_id: int,
     index: int,
     depth: DepthSpec,
     depth_level: int,
-) -> tuple[Step, list[int]]:
+) -> tuple[Step, list[tuple[int, int]]]:
     """
-    Build one Step from a diamond, and return (step, next_diamond_ids_to_descend).
+    Build one Step from a diamond, and return (step, continuations), where
+    continuations is a list of (next_diamond_id, source_component_id) pairs to
+    descend into. `source_id` is the component this operation is performed ON
+    (the step's `input`): the root for a start diamond, the continuing
+    composite the traversal arrived through otherwise.
 
     Separates the diamond's children by ROLE (by NodeType, never by array
     position): the action child opens the instruction chain; the component
@@ -156,8 +169,8 @@ def _build_step(
     component_children = _order_by_geometry(graph, component_children)
 
     outputs: list[Component] = []
-    continues_as: Component | None = None
-    next_diamonds_to_descend: list[int] = []
+    continues_as: list[Component] = []
+    next_diamonds_to_descend: list[tuple[int, int]] = []
 
     for comp_id in component_children:
         onward_diamond = _continuation_diamond(graph, comp_id)
@@ -183,20 +196,22 @@ def _build_step(
             ))
         else:
             comp = _to_component(graph.nodes[comp_id])
-            # continues_as records the first continuing composite as the step's
-            # primary continuation (reading reference); all continuing composites
-            # are descended into below.
-            if continues_as is None:
-                continues_as = comp
-            next_diamonds_to_descend.append(onward_diamond)
+            # EVERY continuing composite is recorded (schema 1.1): before, only
+            # the first went into continues_as and the others appeared nowhere
+            # in the step — on a branched model the reader could not see that a
+            # second sub-assembly continues. The step that opens each entry is
+            # the later step whose input.node_id matches comp.node_id.
+            continues_as.append(comp)
+            next_diamonds_to_descend.append((onward_diamond, comp_id))
 
     step = Step(
         index=index,
         operation=diamond.text,
+        input=_to_component(graph.nodes[source_id]),
         actions=tuple(actions),
         outputs=tuple(outputs),
-        continues_as=continues_as,
-        tools_required=_collect_tools(actions),
+        continues_as=tuple(continues_as),
+        tools_required=_collect_tools(actions, diamond),
     )
     return step, next_diamonds_to_descend
 
@@ -232,19 +247,38 @@ def should_stop(depth: DepthSpec, node: GraphNode, depth_level: int) -> bool:
 # GRAPH-WALKING HELPERS  (small, pure, individually testable)
 # =============================================================================
 
+def find_roots(graph: DisassemblyGraph) -> list[int]:
+    """All candidate roots: nodes with no incoming edge FROM AN EXISTING NODE
+    and at least one outgoing edge TO an existing node.
+
+    Only edges between nodes that actually exist confer parent/child status.
+    A dangling edge (an endpoint id absent from the model — reported by
+    validation's `dangling_edges` rule) must not alter who the root is:
+    without this filter, a single ghost edge pointing AT the true root gives
+    it a phantom predecessor, no root is found, and the whole guide comes out
+    empty — the opposite of best-effort (FR 2.3). A fully isolated node is
+    still not a root (it starts nothing).
+
+    Defined ONCE, here, and reused by validation (validation._roots delegates
+    to this function): "what is a root" is a single concept, and the
+    dishwasher stress-test showed that duplicating its definition is exactly
+    how the two halves of the load phase drift apart.
+    """
+    return [
+        nid for nid in graph.nodes
+        if not any(p in graph.nodes for p in graph.inc_adj.get(nid, ()))
+        and any(k in graph.nodes for k in graph.out_adj.get(nid, ()))
+    ]
+
+
 def find_root(graph: DisassemblyGraph) -> int | None:
-    """The node where disassembly starts: no incoming edge AND at least one
-    outgoing edge. None if the graph has no such node.
+    """The node where disassembly starts, per find_roots. None if there is none.
 
     Public because more than one stage needs the root (linearization and the
-    builder's product extraction). A fully isolated node is not a root (it starts
-    nothing). If several nodes qualify (multiple roots — a validation warning), we
-    pick the first deterministically so linearization still produces a guide
-    (FR 2.3)."""
-    roots = [
-        nid for nid in graph.nodes
-        if not graph.inc_adj.get(nid) and graph.out_adj.get(nid)
-    ]
+    builder's product extraction). If several nodes qualify (multiple roots — a
+    validation warning), we pick the first deterministically so linearization
+    still produces a guide (FR 2.3)."""
+    roots = find_roots(graph)
     if not roots:
         return None
     return sorted(roots)[0]
@@ -396,11 +430,16 @@ def _to_component(
 
 
 def _to_action(node: GraphNode) -> Action:
-    """Translate a graph action node into an IR Action."""
+    """Translate a graph action node into an IR Action.
+
+    `tools` is the raw string as the source gave it (the adapter models it
+    first-class on GraphNode); splitting and deduplication happen only at the
+    step level (_collect_tools), so the per-action value stays a faithful
+    mirror of the input."""
     return Action(
         node_id=node.id,
         text=node.text,
-        tools=node.extra.get("tools") or None,
+        tools=node.tools,
         image_path=node.image_path,
     )
 
@@ -415,10 +454,40 @@ def _parse_weight(weight: str | None) -> float | None:
         return None
 
 
-def _collect_tools(actions: list[Action]) -> tuple[str, ...]:
-    """Deduplicated union of tools across a step's actions, order-preserving."""
-    seen: list[str] = []
+def _split_tools(raw: str | None) -> list[str]:
+    """Split a source tools string into individual tool names.
+
+    The Builder writes tool LISTS as comma-separated strings (verified on
+    Bialetti: every diamond carries e.g. "Torx T10, Phillips PH1, plastic pry
+    tool"). Treating ',' as the list separator is a documented assumption about
+    the Builder's serialization, not an interpretation of the label's meaning;
+    a tool name containing a comma would be split wrongly (none observed in
+    any real file)."""
+    if not raw:
+        return []
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
+def _collect_tools(actions: list[Action], diamond: GraphNode) -> tuple[str, ...]:
+    """The step's tool list: split, deduplicated, action-first.
+
+    Sources carry tools at TWO levels (verified on Bialetti/Oranfresh/Epson):
+    each action carries its own tools, and the diamond carries a comma-separated
+    AGGREGATE of them. The action tools are authoritative when present — they
+    are more complete than the aggregate (Bialetti: "Soft cloth" and "Hands"
+    appear only on actions) — so unioning both would double near-duplicates
+    ("Torx T10" + "Torx T10 screwdriver") and bloat every generator's tool list.
+    The diamond aggregate is used only as a FALLBACK, which is exactly the
+    self-explanatory-diamond case (0 actions, air fryer: 12/16 diamonds): there
+    it is the only tool source and was previously dropped silently.
+
+    Deduplication is case-insensitive (first spelling wins) to avoid
+    "Hands"/"hands" style duplicates; order is first-appearance."""
+    seen: dict[str, str] = {}
     for action in actions:
-        if action.tools and action.tools not in seen:
-            seen.append(action.tools)
-    return tuple(seen)
+        for tool in _split_tools(action.tools):
+            seen.setdefault(tool.casefold(), tool)
+    if not seen:
+        for tool in _split_tools(diamond.tools):
+            seen.setdefault(tool.casefold(), tool)
+    return tuple(seen.values())

@@ -52,6 +52,9 @@ def guide_to_dict(guide: Guide) -> dict[str, Any]:
         "schema_version": guide.schema_version,
         "product": _component_to_dict(guide.product),
         "depth": _depth_to_dict(guide),
+        # Guide-level tool union (schema 1.1, FR 1.3): placed before `steps`
+        # because it is "top of the guide" information, like the product.
+        "tools": list(guide.tools),
         "steps": [_step_to_dict(s) for s in guide.steps],
         "warnings": [_warning_to_dict(w) for w in guide.warnings],
         # Always present (explicit-null policy): null if not requested, else a list.
@@ -112,15 +115,19 @@ def _action_to_dict(a: Action) -> dict[str, Any]:
 
 
 def _step_to_dict(s: Step) -> dict[str, Any]:
-    """Serialize a Step: operation + ordered action chain + outputs + continuation."""
+    """Serialize a Step: input + operation + action chain + outputs + continuations."""
     return {
         "index": s.index,
         "operation": s.operation,
+        # schema 1.1: the component this operation is performed ON. Always
+        # present — it is what lets a consumer narrate "now disassembling X"
+        # on a branched model instead of treating the step as a black box.
+        "input": _component_to_dict(s.input),
         "actions": [_action_to_dict(a) for a in s.actions],
         "outputs": [_component_to_dict(o) for o in s.outputs],
-        "continues_as": (
-            None if s.continues_as is None else _component_to_dict(s.continues_as)
-        ),
+        # schema 1.1: ALL continuing components (a list, possibly empty). The
+        # step that opens each entry is the one whose input.node_id matches.
+        "continues_as": [_component_to_dict(c) for c in s.continues_as],
         "tools_required": list(s.tools_required),
     }
 

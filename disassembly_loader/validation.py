@@ -51,6 +51,7 @@ decided inside the rules.
 
 from __future__ import annotations
 
+from .linearizer import find_roots
 from .models import (
     DisassemblyGraph,
     NodeType,
@@ -84,15 +85,15 @@ def validate(graph: DisassemblyGraph) -> list[ValidationWarning]:
 def _roots(graph: DisassemblyGraph) -> list[int]:
     """Node ids that are candidate roots of the disassembly.
 
-    A root is where disassembly STARTS: it has no incoming edge AND at least one
-    outgoing edge. A node with no edges at all is NOT a root — it is an orphan
-    (handled by rule_no_orphans). Excluding orphans here prevents an isolated
-    node from being reported both as a spurious extra root and as an orphan
-    (two contradictory messages for the same node)."""
-    return [
-        nid for nid in graph.nodes
-        if not graph.inc_adj.get(nid) and graph.out_adj.get(nid)
-    ]
+    Delegates to linearizer.find_roots — the SINGLE definition of "root" in
+    the package (no incoming edge from an existing node, at least one outgoing
+    edge to an existing node; isolated nodes and dangling edges do not count).
+    Validation and linearization must never disagree on who the root is: the
+    dishwasher stress-test (an isolated node counted as a second root) was
+    precisely such a divergence, so the definition now lives in one place.
+    This import direction (validation -> linearizer) is safe: linearizer
+    depends only on models, so no cycle exists."""
+    return find_roots(graph)
 
 
 def _in_degree(graph: DisassemblyGraph, nid: int) -> int:
@@ -169,15 +170,55 @@ def rule_non_empty(graph: DisassemblyGraph) -> list[ValidationWarning]:
     return []
 
 
+def rule_dangling_edges(graph: DisassemblyGraph) -> list[ValidationWarning]:
+    """
+    Every edge must connect two nodes that exist in the model.
+
+    An edge whose source or destination id is absent from `nodes` (a "dangling"
+    edge) is syntactically buildable — the Builder can save it — but cannot be
+    interpreted: it points into nothing. This is the ERROR-severity finding
+    promised by the Edge docstring in models.py (FR 2.0: connections consistent
+    with the node roles — an endpoint that is no node at all is the extreme
+    case). Non-blocking as always (FR 2.3): the linearizer and the other rules
+    filter edges by node existence, and root detection (find_roots) counts only
+    edges between existing nodes, so a single ghost edge cannot erase the true
+    root and empty the guide.
+
+    One finding listing every dangling edge (FR 2.2 / NFR 1.1: name the exact
+    elements and why). node_ids carries every id involved: the existing
+    endpoints can be highlighted by a GUI; the missing ids tell the modeller
+    what the edges point at.
+    """
+    dangling = [
+        (e.src, e.dst) for e in graph.edges
+        if e.src not in graph.nodes or e.dst not in graph.nodes
+    ]
+    if not dangling:
+        return []
+    missing = sorted({i for pair in dangling for i in pair if i not in graph.nodes})
+    listed = ", ".join(f"{s}->{d}" for s, d in dangling)
+    return [ValidationWarning(
+        rule="dangling_edges",
+        severity=Severity.ERROR,
+        message=f"{len(dangling)} edge(s) reference non-existent node id(s) "
+                f"{missing}: {listed}. These edges cannot be interpreted and "
+                f"are ignored by linearization.",
+        node_ids=tuple(sorted({i for pair in dangling for i in pair})),
+    )]
+
+
 def rule_single_root(graph: DisassemblyGraph) -> list[ValidationWarning]:
     """
     The graph must have exactly one root.
 
-    A root is a node with no incoming edge AND at least one outgoing edge — the
-    point where disassembly starts. A fully isolated node (no edges at all) is
-    NOT a root; it is an orphan, reported by rule_no_orphans. (This separation
-    stops an isolated node being reported both as a spurious root here and as an
-    orphan there — observed on the dishwasher model, node 60.)
+    A root is a node with no incoming edge from an existing node AND at least
+    one outgoing edge to an existing node — the point where disassembly starts
+    (the single definition lives in linearizer.find_roots). A fully isolated
+    node (no edges at all) is NOT a root; it is an orphan, reported by
+    rule_no_orphans. (This separation stops an isolated node being reported
+    both as a spurious root here and as an orphan there — observed on the
+    dishwasher model, node 60.) Dangling edges do not count either — they are
+    rule_dangling_edges' concern and must not shift the root.
 
     THE ONE RULE WITH VARIABLE SEVERITY (see module docstring):
       - 0 roots  -> ERROR: no valid starting point (every node has a predecessor,
@@ -282,7 +323,7 @@ def rule_no_cycles(graph: DisassemblyGraph) -> list[ValidationWarning]:
             advanced = False
             for nxt in succ:
                 if nxt not in color:
-                    continue  # dangling edge target; handled by another rule
+                    continue  # dangling edge target; reported by rule_dangling_edges
                 if color[nxt] == GREY:
                     cycle_nodes.add(nxt)  # back-edge: nxt closes a cycle
                 elif color[nxt] == WHITE:
@@ -395,16 +436,22 @@ def rule_diamond_continuation(graph: DisassemblyGraph) -> list[ValidationWarning
     """
     A diamond's outputs must be COMPONENTS, not another diamond directly.
 
-    Per the grammar (as defined by the supervisor): a diamond is connected to its
-    results, which are components — one of which may continue into a FURTHER
-    diamond, but only THROUGH a component, never diamond-to-diamond directly. A
-    direct diamond -> diamond edge (seen 5x in Epson, 0x in the clean reference
-    files) skips the intermediate component that represents the partially
-    disassembled assembly, and is therefore an anomaly.
+    Per the grammar (supervisor-confirmed): a diamond is connected to its
+    results, which are components — one or more of which may continue into a
+    FURTHER diamond, but only THROUGH a component, never diamond-to-diamond
+    directly. A direct diamond -> diamond edge (seen 5x in Epson, 0x in the
+    clean reference files) skips the intermediate component that represents the
+    partially disassembled assembly. It is NOT admitted by the grammar.
 
-    Reported per offending diamond, naming the diamond child(ren). Severity
-    WARNING: linearization can still proceed (treat the child diamond as the
-    continuation), but the model is missing the intermediate composite.
+    CONSEQUENCE FOR THE GUIDE (this is what the finding must say honestly):
+    the linearizer follows continuations only through components, so it does
+    NOT traverse a diamond -> diamond edge. Every operation and part reachable
+    ONLY through such an edge is absent from the generated guide (on Epson:
+    2 of 13 operations linearized, 5 of 38 components appear). Severity ERROR:
+    like an unknown node type, the edge cannot be placed in the grammar, and
+    silent-looking content loss in all 7 outputs is a serious malformation —
+    the model must be fixed upstream. Non-blocking as always (FR 2.3): the
+    partial guide is still produced.
     """
     findings: list[ValidationWarning] = []
     for nid, node in graph.nodes.items():
@@ -417,11 +464,57 @@ def rule_diamond_continuation(graph: DisassemblyGraph) -> list[ValidationWarning
         if diamond_children:
             findings.append(ValidationWarning(
                 rule="diamond_continuation",
-                severity=Severity.WARNING,
+                severity=Severity.ERROR,
                 message=f"Diamond node {nid} connects directly to diamond(s) "
-                        f"{sorted(diamond_children)}; a diamond's outputs must be "
-                        f"components (an intermediate composite is missing).",
+                        f"{sorted(diamond_children)}; a diamond's outputs must "
+                        f"be components (an intermediate composite is missing). "
+                        f"This edge is not traversed: any operation reachable "
+                        f"only through it will NOT appear in the guide.",
                 node_ids=(nid, *sorted(diamond_children)),
+            ))
+    return findings
+
+
+def rule_composite_continuation_type(graph: DisassemblyGraph) -> list[ValidationWarning]:
+    """
+    A component's outgoing edges must point to DIAMONDS, nothing else.
+
+    Per the grammar (supervisor-confirmed): a component that is not yet fully
+    taken apart continues into exactly ONE diamond. There is no grammatical
+    edge component -> component (containment is expressed THROUGH operations,
+    not directly) and no edge component -> action (actions hang off diamonds).
+    This rule is the type-check that composite_single_continuation does not do:
+    that rule counts diamond children and flags MORE than one, but a composite
+    with ZERO diamond children and other children passed silently — the
+    capsule-coffee-machine model (components as a containment hierarchy,
+    actions as connectors) produced an EMPTY guide with no ERROR explaining
+    why. Symmetric to rule_diamond_continuation, on the composite side.
+
+    CONSEQUENCE FOR THE GUIDE (stated honestly, like diamond_continuation):
+    the linearizer descends only through component -> diamond edges, so
+    everything reachable only through a component -> component or
+    component -> action edge is absent from the generated guide. Severity
+    ERROR; non-blocking as always (FR 2.3).
+    """
+    findings: list[ValidationWarning] = []
+    for nid, node in graph.nodes.items():
+        if node.type is not NodeType.COMPONENT:
+            continue
+        bad_children = [
+            k for k in graph.out_adj.get(nid, ())
+            if k in graph.nodes and graph.nodes[k].type is not NodeType.DIAMOND
+        ]
+        if bad_children:
+            kinds = sorted({graph.nodes[k].type.value for k in bad_children})
+            findings.append(ValidationWarning(
+                rule="composite_continuation_type",
+                severity=Severity.ERROR,
+                message=f"Component node {nid} connects to {kinds} node(s) "
+                        f"{sorted(bad_children)}; a component may only continue "
+                        f"into a diamond (one operation). These edges are not "
+                        f"traversed: anything reachable only through them will "
+                        f"NOT appear in the guide.",
+                node_ids=(nid, *sorted(bad_children)),
             ))
     return findings
 
@@ -619,6 +712,7 @@ def rule_root_declaration(graph: DisassemblyGraph) -> list[ValidationWarning]:
 
 ALL_RULES = [
     rule_non_empty,
+    rule_dangling_edges,
     rule_single_root,
     rule_valid_node_types,
     rule_no_orphans,
@@ -626,6 +720,7 @@ ALL_RULES = [
     rule_action_degree,
     rule_diamond_grammar,
     rule_diamond_continuation,
+    rule_composite_continuation_type,
     rule_composite_single_continuation,
     rule_mass_balance,
     rule_action_fanout,

@@ -1,0 +1,628 @@
+{
+  "schema_version": "1.0",
+  "product": {
+    "node_id": 1,
+    "name": "Nespresso\nEssenza Mini",
+    "weight": null,
+    "weight_unit": "g",
+    "material": null,
+    "color": null,
+    "image": null,
+    "kept_whole": false,
+    "contained_leaf_count": null
+  },
+  "depth": {
+    "mode": "full",
+    "keep_whole_ids": []
+  },
+  "steps": [
+    {
+      "index": 1,
+      "operation": "Manually remove\nexternal components\n(no tools required)",
+      "actions": [
+        {
+          "node_id": 10002,
+          "text": "Manually remove\nexternal components\n(no tools required)",
+          "tools": null,
+          "image": null
+        }
+      ],
+      "outputs": [
+        {
+          "node_id": 5,
+          "name": "Water Tank",
+          "weight": 180.0,
+          "weight_unit": "g",
+          "material": "1",
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        },
+        {
+          "node_id": 4,
+          "name": "Drip Tray\n& Grid",
+          "weight": 90.0,
+          "weight_unit": "g",
+          "material": "6",
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        },
+        {
+          "node_id": 3,
+          "name": "Capsule Bin\n(Used Capsule\nContainer)",
+          "weight": 110.0,
+          "weight_unit": "g",
+          "material": "1",
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        }
+      ],
+      "continues_as": {
+        "node_id": 6,
+        "name": "Main Housing\n(Outer Shell)",
+        "weight": null,
+        "weight_unit": "g",
+        "material": null,
+        "color": null,
+        "image": null,
+        "kept_whole": false,
+        "contained_leaf_count": null
+      },
+      "tools_required": []
+    },
+    {
+      "index": 2,
+      "operation": "Unscrew 4 proprietary\noval-head screws at\nthe bottom",
+      "actions": [
+        {
+          "node_id": 10007,
+          "text": "Unscrew 4 proprietary\noval-head screws at\nthe bottom",
+          "tools": null,
+          "image": null
+        }
+      ],
+      "outputs": [
+        {
+          "node_id": 8,
+          "name": "4 Oval-head\nSecurity Screws\n(x4)",
+          "weight": 85.0,
+          "weight_unit": "g",
+          "material": "9",
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        }
+      ],
+      "continues_as": {
+        "node_id": 9,
+        "name": "Housing\nUnfastened",
+        "weight": null,
+        "weight_unit": "g",
+        "material": null,
+        "color": null,
+        "image": null,
+        "kept_whole": false,
+        "contained_leaf_count": null
+      },
+      "tools_required": []
+    },
+    {
+      "index": 3,
+      "operation": "Release bottom clips\nand separate the\nside panels",
+      "actions": [
+        {
+          "node_id": 10010,
+          "text": "Release bottom clips\nand separate the\nside panels",
+          "tools": null,
+          "image": null
+        }
+      ],
+      "outputs": [
+        {
+          "node_id": 11,
+          "name": "Side Panel\n(Left)",
+          "weight": 85.0,
+          "weight_unit": "g",
+          "material": "1",
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        },
+        {
+          "node_id": 12,
+          "name": "Side Panel\n(Right)",
+          "weight": 85.0,
+          "weight_unit": "g",
+          "material": "1",
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        }
+      ],
+      "continues_as": {
+        "node_id": 13,
+        "name": "Internal Chassis\n(Core)",
+        "weight": 250.0,
+        "weight_unit": "g",
+        "material": "6",
+        "color": null,
+        "image": null,
+        "kept_whole": false,
+        "contained_leaf_count": null
+      },
+      "tools_required": []
+    },
+    {
+      "index": 4,
+      "operation": "Remove brewing\nassembly",
+      "actions": [
+        {
+          "node_id": 10015,
+          "text": "Remove brewing\nassembly",
+          "tools": null,
+          "image": null
+        }
+      ],
+      "outputs": [
+        {
+          "node_id": 17,
+          "name": "Brewing Chamber\n(Capsule Slot)",
+          "weight": 120.0,
+          "weight_unit": "g",
+          "material": "6",
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        },
+        {
+          "node_id": 18,
+          "name": "Top Lever /\nHandle",
+          "weight": 45.0,
+          "weight_unit": "g",
+          "material": "1",
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        }
+      ],
+      "continues_as": {
+        "node_id": 19,
+        "name": "Chassis without\nBrewing Assembly",
+        "weight": null,
+        "weight_unit": "g",
+        "material": null,
+        "color": null,
+        "image": null,
+        "kept_whole": false,
+        "contained_leaf_count": null
+      },
+      "tools_required": []
+    },
+    {
+      "index": 5,
+      "operation": "Disconnect wiring\nharness and silicone\ntubing",
+      "actions": [
+        {
+          "node_id": 10020,
+          "text": "Disconnect wiring\nharness and silicone\ntubing",
+          "tools": null,
+          "image": null
+        }
+      ],
+      "outputs": [
+        {
+          "node_id": 22,
+          "name": "Wiring Harness",
+          "weight": 45.0,
+          "weight_unit": "g",
+          "material": "9",
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        },
+        {
+          "node_id": 23,
+          "name": "Silicone Tubing",
+          "weight": 20.0,
+          "weight_unit": "g",
+          "material": "4",
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        }
+      ],
+      "continues_as": {
+        "node_id": 25,
+        "name": "Core without \nWiring",
+        "weight": null,
+        "weight_unit": "g",
+        "material": null,
+        "color": null,
+        "image": null,
+        "kept_whole": false,
+        "contained_leaf_count": null
+      },
+      "tools_required": []
+    },
+    {
+      "index": 6,
+      "operation": "Remove control\nelectronics (PCB)",
+      "actions": [
+        {
+          "node_id": 10021,
+          "text": "Remove control\nelectronics (PCB)",
+          "tools": null,
+          "image": null
+        }
+      ],
+      "outputs": [
+        {
+          "node_id": 30,
+          "name": "Motherboard\n(PCB)",
+          "weight": 55.0,
+          "weight_unit": "g",
+          "material": null,
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        }
+      ],
+      "continues_as": {
+        "node_id": 29,
+        "name": "Core without\nWiring",
+        "weight": null,
+        "weight_unit": "g",
+        "material": null,
+        "color": null,
+        "image": null,
+        "kept_whole": false,
+        "contained_leaf_count": null
+      },
+      "tools_required": []
+    },
+    {
+      "index": 7,
+      "operation": "Remove water\npump",
+      "actions": [
+        {
+          "node_id": 10033,
+          "text": "Remove water\npump",
+          "tools": null,
+          "image": null
+        }
+      ],
+      "outputs": [
+        {
+          "node_id": 32,
+          "name": "Water Pump\n(19-bar)",
+          "weight": 310.0,
+          "weight_unit": "g",
+          "material": "6",
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        }
+      ],
+      "continues_as": {
+        "node_id": 34,
+        "name": "Core without\nPump",
+        "weight": null,
+        "weight_unit": "g",
+        "material": null,
+        "color": null,
+        "image": null,
+        "kept_whole": false,
+        "contained_leaf_count": null
+      },
+      "tools_required": []
+    },
+    {
+      "index": 8,
+      "operation": "Remove heating\nsystem (thermoblock\nheater)",
+      "actions": [
+        {
+          "node_id": 10035,
+          "text": "Remove heating\nsystem (thermoblock\nheater)",
+          "tools": null,
+          "image": null
+        }
+      ],
+      "outputs": [
+        {
+          "node_id": 37,
+          "name": "Thermoblock \nHeater",
+          "weight": 420.0,
+          "weight_unit": "g",
+          "material": null,
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        }
+      ],
+      "continues_as": {
+        "node_id": 38,
+        "name": "Core without \nHeater",
+        "weight": null,
+        "weight_unit": "g",
+        "material": null,
+        "color": null,
+        "image": null,
+        "kept_whole": false,
+        "contained_leaf_count": null
+      },
+      "tools_required": []
+    },
+    {
+      "index": 9,
+      "operation": "Separate remaining\nstructure and small\nparts",
+      "actions": [
+        {
+          "node_id": 10039,
+          "text": "Separate remaining\nstructure and small\nparts",
+          "tools": null,
+          "image": null
+        }
+      ],
+      "outputs": [
+        {
+          "node_id": 42,
+          "name": "Internal Frame\n(Plastic + Metal \nStructure)",
+          "weight": 220.0,
+          "weight_unit": "g",
+          "material": null,
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        },
+        {
+          "node_id": 41,
+          "name": "Power Cable\n& Cable Guide",
+          "weight": 120.0,
+          "weight_unit": "g",
+          "material": null,
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        },
+        {
+          "node_id": 40,
+          "name": "Switch Assembly\n(Power Switch)",
+          "weight": 25.0,
+          "weight_unit": "g",
+          "material": null,
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        },
+        {
+          "node_id": 43,
+          "name": "Remaining Plastic\nStructure & Small\nParts",
+          "weight": 140.0,
+          "weight_unit": "g",
+          "material": null,
+          "color": null,
+          "image": null,
+          "kept_whole": false,
+          "contained_leaf_count": null
+        }
+      ],
+      "continues_as": null,
+      "tools_required": []
+    }
+  ],
+  "warnings": [
+    {
+      "rule": "mass_balance",
+      "severity": "info",
+      "message": "Mass balance not verifiable: the product has no weight.",
+      "node_ids": []
+    }
+  ],
+  "bill_of_materials": [
+    {
+      "node_id": 5,
+      "name": "Water Tank",
+      "weight": 180.0,
+      "weight_unit": "g",
+      "material": "1",
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 4,
+      "name": "Drip Tray\n& Grid",
+      "weight": 90.0,
+      "weight_unit": "g",
+      "material": "6",
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 3,
+      "name": "Capsule Bin\n(Used Capsule\nContainer)",
+      "weight": 110.0,
+      "weight_unit": "g",
+      "material": "1",
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 8,
+      "name": "4 Oval-head\nSecurity Screws\n(x4)",
+      "weight": 85.0,
+      "weight_unit": "g",
+      "material": "9",
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 11,
+      "name": "Side Panel\n(Left)",
+      "weight": 85.0,
+      "weight_unit": "g",
+      "material": "1",
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 12,
+      "name": "Side Panel\n(Right)",
+      "weight": 85.0,
+      "weight_unit": "g",
+      "material": "1",
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 17,
+      "name": "Brewing Chamber\n(Capsule Slot)",
+      "weight": 120.0,
+      "weight_unit": "g",
+      "material": "6",
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 18,
+      "name": "Top Lever /\nHandle",
+      "weight": 45.0,
+      "weight_unit": "g",
+      "material": "1",
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 22,
+      "name": "Wiring Harness",
+      "weight": 45.0,
+      "weight_unit": "g",
+      "material": "9",
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 23,
+      "name": "Silicone Tubing",
+      "weight": 20.0,
+      "weight_unit": "g",
+      "material": "4",
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 30,
+      "name": "Motherboard\n(PCB)",
+      "weight": 55.0,
+      "weight_unit": "g",
+      "material": null,
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 32,
+      "name": "Water Pump\n(19-bar)",
+      "weight": 310.0,
+      "weight_unit": "g",
+      "material": "6",
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 37,
+      "name": "Thermoblock \nHeater",
+      "weight": 420.0,
+      "weight_unit": "g",
+      "material": null,
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 42,
+      "name": "Internal Frame\n(Plastic + Metal \nStructure)",
+      "weight": 220.0,
+      "weight_unit": "g",
+      "material": null,
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 41,
+      "name": "Power Cable\n& Cable Guide",
+      "weight": 120.0,
+      "weight_unit": "g",
+      "material": null,
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 40,
+      "name": "Switch Assembly\n(Power Switch)",
+      "weight": 25.0,
+      "weight_unit": "g",
+      "material": null,
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    },
+    {
+      "node_id": 43,
+      "name": "Remaining Plastic\nStructure & Small\nParts",
+      "weight": 140.0,
+      "weight_unit": "g",
+      "material": null,
+      "color": null,
+      "image": null,
+      "kept_whole": false,
+      "contained_leaf_count": null
+    }
+  ]
+}

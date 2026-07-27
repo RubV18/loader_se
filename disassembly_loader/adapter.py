@@ -34,11 +34,12 @@ WHAT "ABSORB DIVERGENCES" MEANS — confirmed empirically on all 5 real files:
      layer a faithful mirror of input is the point.
 
 WHAT THE ADAPTER MAY RAISE: only `UnparsableModelError`, and only when there is
-no graph to build at all — the JSON did not parse, `shapes` is missing, or
-`shapes` is not a list. Every *graph-level* defect (cycle, dangling edge,
-unknown node type, multiple roots) is left intact in the returned graph for the
-validator to find and report. The adapter never decides "this graph is too
-broken to return".
+no graph to build at all — the JSON did not parse, `shapes` is missing or not a
+list, a shape is not an object, a node shape has no `id`, or an edge entry
+(connection / arrow) lacks an endpoint. Every *graph-level* defect (cycle,
+dangling edge, unknown node type, multiple roots) is left intact in the returned
+graph for the validator to find and report. The adapter never decides "this
+graph is too broken to return".
 
 DESIGN NOTE — why a function, not a class hierarchy:
 We have two input shapes and a handful of `if` branches. A `normalize(raw) ->
@@ -75,7 +76,7 @@ _KNOWN_NODE_FIELDS = {
     "id", "type", "text", "name", "component_name", "step_description",
     "x", "y", "weight", "weight_unit",
     "material_id", "material", "color_id", "color",
-    "image_path",
+    "image_path", "tools",
 }
 
 
@@ -134,10 +135,35 @@ def normalize(raw: dict[str, Any], source_path: str | None = None) -> Disassembl
     arrow_shapes: list[dict[str, Any]] = []
 
     # --- 2. partition shapes into nodes vs arrow-edges -----------------------
-    for shape in shapes:
+    # BOUNDARY ENFORCEMENT. This loop is where the "if I cannot construct the
+    # graph, that is an UnparsableModelError" rule of thumb (models.py) is
+    # actually enforced. A shape that is not an object, a node without an `id`,
+    # or an arrow without both endpoints leaves us with no graph element to
+    # build — there is nothing to hand to the validator, so this is parse
+    # failure, not a validation finding. (Contrast: an edge whose endpoint ids
+    # exist syntactically but point to no node IS buildable — a dangling edge —
+    # and is left for validation.rule_dangling_edges.) Messages carry the
+    # shapes[i] index so the problem is localized in the source JSON
+    # (FR 2.2 spirit / NFR 1.1).
+    for i, shape in enumerate(shapes):
+        if not isinstance(shape, dict):
+            raise UnparsableModelError(
+                f"shapes[{i}] must be a JSON object, got {type(shape).__name__}."
+            )
         if shape.get("type") == _ARROW_TYPE:
+            for key in ("from_shape_id", "to_shape_id"):
+                if shape.get(key) is None:
+                    raise UnparsableModelError(
+                        f"Arrow shape at shapes[{i}] is missing '{key}'; an "
+                        f"edge without both endpoints cannot be part of a graph."
+                    )
             arrow_shapes.append(shape)
         else:
+            if shape.get("id") is None:
+                raise UnparsableModelError(
+                    f"Shape at shapes[{i}] has no 'id'; a node without an "
+                    f"identity cannot be placed in a graph."
+                )
             node_shapes.append(shape)
 
     for shape in node_shapes:
@@ -151,6 +177,22 @@ def normalize(raw: dict[str, Any], source_path: str | None = None) -> Disassembl
     # graph simply has no edges — a defect the validator will report, not a
     # parse failure.)
     connections = raw.get("connections") or []
+    if not isinstance(connections, list):
+        raise UnparsableModelError(
+            f"'connections' must be a list, got {type(connections).__name__}."
+        )
+    for i, conn in enumerate(connections):
+        if not isinstance(conn, dict):
+            raise UnparsableModelError(
+                f"connections[{i}] must be a JSON object, "
+                f"got {type(conn).__name__}."
+            )
+        for key in ("from_id", "to_id"):
+            if conn.get(key) is None:
+                raise UnparsableModelError(
+                    f"connections[{i}] is missing '{key}'; an edge without "
+                    f"both endpoints cannot be part of a graph."
+                )
     if connections:
         edges = tuple(_edge_from_connection(c) for c in connections)
     else:
@@ -244,6 +286,20 @@ def _build_node(shape: dict[str, Any]) -> GraphNode:
     material = _first_present(shape, ("material", "material_id"))
     color = _first_present(shape, ("color", "color_id"))
 
+    # tools: kept as the raw string the source gives (actions carry individual
+    # tools, diamonds carry a comma-separated aggregate — verified on Bialetti/
+    # Oranfresh/Epson: always a string). First-class because the IR consumes it;
+    # leaving it in `extra` would mean a contract field fished out of the
+    # "unrecognized" bag. Defensive: a list (never seen) is joined, anything
+    # else is stringified; splitting/dedup is the IR layer's job.
+    raw_tools = shape.get("tools")
+    if raw_tools in (None, ""):
+        tools = None
+    elif isinstance(raw_tools, (list, tuple)):
+        tools = ", ".join(str(t) for t in raw_tools)
+    else:
+        tools = str(raw_tools)
+
     extra = {k: v for k, v in shape.items() if k not in _KNOWN_NODE_FIELDS}
 
     return GraphNode(
@@ -257,6 +313,7 @@ def _build_node(shape: dict[str, Any]) -> GraphNode:
         material=material,
         color=color,
         image_path=shape.get("image_path") or None,
+        tools=tools,
         extra=extra,
     )
 

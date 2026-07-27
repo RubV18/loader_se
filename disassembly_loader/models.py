@@ -210,6 +210,12 @@ class GraphNode:
       color       : colour identifier if present (component attribute, FR 4.0).
       image_path  : path or URL to the node's image (FR 4.1). Kept as-is; not
                     embedded. The emitter decides path-vs-URL handling.
+      tools       : the tools string as given by the source, on actions AND on
+                    diamonds. First-class (not `extra`) because the IR contract
+                    consumes it: actions carry individual tools; diamonds carry
+                    a comma-separated aggregate, which is the ONLY tool source
+                    when a self-explanatory diamond has no actions. Kept raw
+                    here; splitting/deduplication happens at the IR level.
       extra       : any unrecognized source fields, preserved verbatim.
     """
 
@@ -223,6 +229,7 @@ class GraphNode:
     material: Optional[str] = None
     color: Optional[str] = None
     image_path: Optional[str] = None
+    tools: Optional[str] = None
     extra: dict = field(default_factory=dict)
 
 
@@ -465,25 +472,41 @@ class Step:
     Fields:
       index        : 1-based position of this step in the global execution order.
       operation    : the diamond's label (e.g. "Open outer shell"). Opaque text.
+      input        : the component this operation is performed ON — the piece
+                     entering the diamond (the root for the first step, a
+                     continuing composite afterwards). Added in schema 1.1: on a
+                     BRANCHED model (air fryer) a flat step list cannot otherwise
+                     tell the reader which piece a step opens; generators need it
+                     to say "now disassembling X" instead of treating each step
+                     as a black box. On a linear chain, step[k].input equals
+                     step[k-1]'s continuing component — the field makes that
+                     explicit and branch-safe.
       actions      : the atomic sub-steps for this operation, in order. A tuple
                      (immutable). Usually one; modeled as many for robustness and
                      to absorb anomalies like an action-hub without losing data.
       outputs      : the components extracted by this operation (the leaves). A
                      tuple (immutable).
-      continues_as : the component that carries the disassembly forward (the
-                     "Composite"), identified by topology. None for a terminal
-                     step (nothing continues) or for a node kept whole by a depth
-                     cut.
-      tools_required : union of tools across this step's actions, deduplicated,
-                     provided as a convenience so generators need not recompute
-                     it. A tuple (immutable).
+      continues_as : ALL components that carry the disassembly forward, in
+                     descent order (schema 1.1: a tuple, because a diamond may
+                     produce several continuing composites — output branching).
+                     Empty for a terminal step or when every continuation was
+                     kept whole by a depth cut. The step that opens each entry is
+                     the later step whose `input.node_id` matches; consumers
+                     reconstruct the branch structure from that key, not from
+                     adjacency in the list.
+      tools_required : union of tools across this step's actions (falling back
+                     to the diamond's own aggregate when the actions carry
+                     none), split on ',' and deduplicated case-insensitively —
+                     a convenience so generators need not recompute it. A tuple
+                     (immutable).
     """
 
     index: int
     operation: str
+    input: Component
     actions: tuple[Action, ...] = ()
     outputs: tuple[Component, ...] = ()
-    continues_as: Optional[Component] = None
+    continues_as: tuple[Component, ...] = ()
     tools_required: tuple[str, ...] = ()
 
 
@@ -512,14 +535,24 @@ class Guide:
                       changes, so the 7 consumers can detect an incompatible
                       guide. Frozen-early discipline + this field together protect
                       the downstream contract.
-      bill_of_materials : flat tuple of every component in the guide, for FR 1.3
-                      (show the BoM at the top) and FR 9.1 (export a structured
-                      BoM). Derived data, precomputed for convenience.
+      tools         : union of tools_required across every step, deduplicated
+                      case-insensitively, in first-appearance order. Added in
+                      schema 1.1 for FR 1.3 (show the tools needed for the whole
+                      disassembly at the top of the guide): computed once here
+                      instead of 7 times in 7 generators.
+      bill_of_materials : LEAF-ONLY tuple of the final extracted parts (including
+                      kept-whole blocks under a depth cut), deduplicated by
+                      node_id — intermediate composites are transition states and
+                      would double-count mass (FR 2.4 spirit). None when not
+                      requested (include_bom=False), emitted as null; an empty
+                      tuple means "requested, and there are no parts". Serves
+                      FR 1.3 (BoM at the top) and FR 9.1 (structured BoM export).
     """
 
     product: Component
     steps: tuple[Step, ...] = ()
     warnings: tuple[ValidationWarning, ...] = ()
     depth: Optional[DepthSpec] = None
-    schema_version: str = "1.0"
-    bill_of_materials: tuple[Component, ...] = ()
+    schema_version: str = "1.1"
+    tools: tuple[str, ...] = ()
+    bill_of_materials: Optional[tuple[Component, ...]] = None

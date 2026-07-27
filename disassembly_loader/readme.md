@@ -100,11 +100,18 @@ directed graph of shapes. Three node types matter, with distinct roles:
 2. **A composite continues into exactly one operation.** A component that is not
    yet fully taken apart leads to **one** diamond. Extract one part; the rest
    continues to the next single operation, forming a chain — never two diamonds
-   off the same component.
+   off the same component, and never a component or an action directly: a
+   component -> component or component -> action edge is invalid — the loader
+   does not traverse it, and everything reachable only through it is absent
+   from the guide (reported as an `error` finding).
 3. **An operation produces one or more components.** A diamond's component
    outputs are the parts obtained. Any number may be final leaves; one *or more*
    may themselves continue into further operations (the disassembly may branch
-   here — several sub-assemblies each taken apart along their own path).
+   here — several sub-assemblies each taken apart along their own path). An
+   operation NEVER connects directly to another operation: continuation always
+   passes through a component. A diamond -> diamond edge is invalid — the loader
+   does not traverse it, and everything reachable only through it is absent from
+   the guide (reported as an `error` finding).
 4. **An operation's instructions are optional.** A diamond may carry action
    nodes describing how it is performed, laid out either as a **chain**
    (action -> action -> ...) or as a **fan-out** (several actions directly under
@@ -129,24 +136,86 @@ rejected (see Errors).
 Top level:
 
 ```
-schema_version    : str          contract version
+schema_version    : str          contract version ("1.1")
 product           : Component    the whole product (the root)
 depth             : object       which depth was applied
+tools             : [str]        every tool used across the guide (deduplicated)
 steps             : [Step]       the operations, in order   <-- iterate this
 warnings          : [Warning]    validation findings
 bill_of_materials : [Component] | null   final leaf parts, or null if not requested
 ```
+
+`tools` is the union of every step's `tools_required` — render it at the top of
+your output next to the bill of materials; you never need to recompute it.
 
 A **Step** (one operation):
 
 ```
 index          : int             1-based order
 operation      : str             the operation name
+input          : Component       the piece this operation is performed ON
 actions        : [Action]        ordered instructions (may be empty)
-outputs        : [Component]      the parts obtained
-continues_as   : Component|null  the piece continuing to the next step (null if last)
-tools_required : [str]           tools used across this step
+outputs        : [Component]     the final parts extracted here (leaves)
+continues_as   : [Component]     the pieces that continue (empty if none does)
+tools_required : [str]           tools used across this step (deduplicated)
 ```
+
+**Narrating a step:** take `input`, perform `operation` (following `actions`),
+obtain `outputs`; each entry of `continues_as` is opened by a LATER step — the
+one whose `input.node_id` matches. A disassembly may branch (several
+sub-assemblies each taken apart along their own path), so do not assume the
+next step in the list continues the current one: steps are ordered depth-first
+(one branch completed before the next), and the `input` field is the reliable
+link. An empty `continues_as` means this branch is finished — it does NOT mean
+the guide is over.
+
+**Worked example — how graph roles land in a Step.** Given this fragment of a
+model (a component entering an operation, with two instructions, one extracted
+part and one part that continues):
+
+```
+                       Coffee machine (id 1)
+                              |
+              Remove the outer shell (diamond, id 2)
+              /        |             \
+  action id 10     Outer shell     Chassis
+  "Unscrew the      (id 3,          (id 4, continues into
+   4 rear screws"    a leaf)         "Extract the pump", id 5)
+      |
+  action id 11
+  "Slide the shell upwards"
+```
+
+the loader emits (trimmed of the always-present null fields for readability):
+
+```json
+{
+  "index": 1,
+  "operation": "Remove the outer shell",
+  "input":        { "node_id": 1, "name": "Coffee machine" },
+  "actions": [
+    { "text": "Unscrew the 4 rear screws", "tools": "Phillips PH1" },
+    { "text": "Slide the shell upwards",   "tools": "Hands" }
+  ],
+  "outputs":      [ { "node_id": 3, "name": "Outer shell" } ],
+  "continues_as": [ { "node_id": 4, "name": "Chassis" } ],
+  "tools_required": [ "Phillips PH1", "Hands" ]
+}
+```
+
+The mapping to remember:
+
+| Graph node | Becomes, in the IR |
+|---|---|
+| a **diamond** | one **Step** (its label is `operation`) |
+| the **component entering** the diamond | that step's `input` |
+| component children that do **not** continue (leaves) | `outputs` |
+| component children that **do** continue | `continues_as` — and each one is the `input` of a later step |
+| the diamond's **action** nodes | `actions`, in order (their tools, split and de-duplicated, feed `tools_required`) |
+
+Here the Chassis (id 4) reappears as `"input": { "node_id": 4, ... }` of step 2
+("Extract the pump") — that `node_id` match, not list adjacency, is how the
+steps chain together.
 
 An **Action** has `text`, `tools`, `image`. A **Component** has `name`, `weight`,
 `weight_unit`, `material`, `color`, `image`, plus `kept_whole` and

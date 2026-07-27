@@ -34,7 +34,10 @@ from .models import (
 
 # The IR schema version. Bump ONLY when the JSON shape changes in a way that
 # could break a consumer. This is the contract marker the 7 generators can check.
-SCHEMA_VERSION = "1.0"
+# 1.1: Step gains `input` (the component the operation is performed on);
+#      `continues_as` becomes the LIST of all continuing components; the Guide
+#      gains a top-level `tools` union (FR 1.3: tools shown at the top).
+SCHEMA_VERSION = "1.1"
 
 
 def build_guide(
@@ -73,6 +76,7 @@ def build_guide(
         warnings=tuple(warnings),
         depth=depth,
         schema_version=SCHEMA_VERSION,
+        tools=_collect_guide_tools(steps),
         bill_of_materials=bom,
     )
 
@@ -126,6 +130,21 @@ def _build_bill_of_materials(steps: tuple[Step, ...]) -> tuple[Component, ...]:
     for step in steps:
         for output in step.outputs:
             seen.setdefault(output.node_id, output)
+    return tuple(seen.values())
+
+
+def _collect_guide_tools(steps: tuple[Step, ...]) -> tuple[str, ...]:
+    """Union of tools_required across every step (FR 1.3: the tools needed to
+    disassemble the whole product, shown at the top of the guide).
+
+    Deduplicated case-insensitively, first-appearance order — same policy as
+    the per-step list, computed once here instead of 7 times in 7 generators.
+    Always present (possibly empty), unlike the OPTIONAL bill_of_materials:
+    it costs one pass over data already in memory."""
+    seen: dict[str, str] = {}
+    for step in steps:
+        for tool in step.tools_required:
+            seen.setdefault(tool.casefold(), tool)
     return tuple(seen.values())
 
 
