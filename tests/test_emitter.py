@@ -34,7 +34,7 @@ def test_ir_has_expected_top_level_keys(bialetti_path):
     """The IR JSON must expose exactly the documented top-level keys."""
     d = guide_to_dict(build_guide(str(bialetti_path), include_bom=True))
     assert set(d.keys()) == {
-        "schema_version", "product", "depth", "steps", "warnings",
+        "schema_version", "product", "depth", "tools", "steps", "warnings",
         "bill_of_materials",
     }
 
@@ -44,7 +44,7 @@ def test_step_has_expected_keys(bialetti_path):
     d = guide_to_dict(build_guide(str(bialetti_path)))
     step = d["steps"][0]
     assert set(step.keys()) == {
-        "index", "operation", "actions", "outputs", "continues_as",
+        "index", "operation", "input", "actions", "outputs", "continues_as",
         "tools_required",
     }
 
@@ -77,10 +77,16 @@ def test_optional_fields_present_as_null_not_omitted(bialetti_path):
     assert action["image"] is None
 
 
-def test_terminal_step_continues_as_is_null(bialetti_path):
-    """The final step continues into nothing -> continues_as is explicit null."""
+def test_terminal_step_continues_as_is_empty_list(bialetti_path):
+    """
+    Schema 1.1: continues_as is a LIST of continuing composites. The final step
+    continues into nothing -> an empty list (not null, not a scalar). Bialetti is
+    a linear chain, so its last step is terminal.
+    """
     d = guide_to_dict(build_guide(str(bialetti_path)))
-    assert d["steps"][-1]["continues_as"] is None
+    last = d["steps"][-1]["continues_as"]
+    assert isinstance(last, list)
+    assert last == []
 
 
 # =============================================================================
@@ -174,3 +180,50 @@ def test_write_json_creates_readable_file(bialetti_path, tmp_path):
     parsed = json.loads(out.read_text(encoding="utf-8"))
     assert parsed["schema_version"] == guide.schema_version
     assert len(parsed["steps"]) == len(guide.steps)
+
+# =============================================================================
+# Schema 1.1 fields: input links steps, tools is the guide-level union.
+# =============================================================================
+
+def test_step_input_links_the_chain(bialetti_path):
+    """
+    Schema 1.1: step.input is the component the operation is performed on. On a
+    linear chain each step's input must equal the previous step's single
+    continuation — this is what lets a generator narrate "now disassembling X"
+    and what makes a branched guide reconstructable by node_id (not list order).
+    """
+    d = guide_to_dict(build_guide(str(bialetti_path)))
+    steps = d["steps"]
+    for k in range(1, len(steps)):
+        prev_cont = steps[k - 1]["continues_as"]
+        assert prev_cont, "a non-terminal step must have a continuation"
+        assert steps[k]["input"]["node_id"] == prev_cont[0]["node_id"]
+
+
+def test_top_level_tools_is_union_of_step_tools(bialetti_path):
+    """
+    Schema 1.1: the guide-level `tools` is the case-insensitive union of every
+    step's tools_required, computed once so the 7 generators need not. Bialetti
+    models tools, so the union is non-empty.
+    """
+    d = guide_to_dict(build_guide(str(bialetti_path)))
+    top = {t.casefold() for t in d["tools"]}
+    from_steps = {t.casefold() for s in d["steps"] for t in s["tools_required"]}
+    assert top == from_steps
+    assert top, "Bialetti models tools; the union must be non-empty"
+
+
+def test_branched_input_comes_from_an_earlier_continuation(airfryer_path):
+    """
+    Schema 1.1 on a BRANCHED model (air fryer): every step after the first must
+    take as input a component that appeared as a continuation of some earlier
+    step. This pins that the branch structure is reconstructable purely from the
+    input.node_id <-> continues_as.node_id relation, without relying on list
+    adjacency.
+    """
+    d = guide_to_dict(build_guide(str(airfryer_path)))
+    steps = d["steps"]
+    continuations = {c["node_id"] for s in steps for c in s["continues_as"]}
+    root_input = steps[0]["input"]["node_id"]
+    for s in steps[1:]:
+        assert s["input"]["node_id"] in continuations or s["input"]["node_id"] == root_input

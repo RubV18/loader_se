@@ -43,7 +43,7 @@ def test_step_is_frozen():
     `with` block completes normally, and pytest fails the test because the
     expected exception did not occur.
     """
-    step = Step(index=1, operation="Open outer shell")
+    step = Step(index=1, operation="Open outer shell", input=Component(node_id=1, name="Product"))
     with pytest.raises(dataclasses.FrozenInstanceError):
         step.index = 2  # type: ignore[misc]  # intentionally illegal
 
@@ -69,7 +69,7 @@ def test_ir_collection_fields_are_tuples():
     the choice so a future refactor that swaps tuple->list is caught here
     instead of causing a spooky mutation bug downstream.
     """
-    step = Step(index=1, operation="op")
+    step = Step(index=1, operation="op", input=Component(node_id=1, name="P"))
     assert isinstance(step.outputs, tuple)
     assert isinstance(step.actions, tuple)
     assert isinstance(step.tools_required, tuple)
@@ -81,7 +81,7 @@ def test_ir_collection_fields_are_tuples():
 
 def test_tuple_field_rejects_mutation():
     """A tuple field has no `append`; attempting it raises AttributeError."""
-    step = Step(index=1, operation="op")
+    step = Step(index=1, operation="op", input=Component(node_id=1, name="P"))
     with pytest.raises(AttributeError):
         step.outputs.append(Component(node_id=2, name="x"))  # type: ignore[attr-defined]
 

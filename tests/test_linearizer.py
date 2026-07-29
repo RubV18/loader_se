@@ -57,14 +57,16 @@ def test_maria_full_one_step_per_diamond(maria_graph):
 def test_step_captures_action_chain_and_outputs(bialetti_graph):
     """
     Each Bialetti step must capture a non-empty action chain and at least one
-    output, and the continuing steps must carry a continues_as (the composite);
-    the final step must have continues_as None (terminal).
+    output, and the continuing steps must carry a continues_as (schema 1.1: a
+    tuple of continuing composites, non-empty here); the final step is terminal
+    (empty continues_as). Bialetti is a linear chain, so each non-terminal step
+    has exactly one continuation.
     """
     steps = linearizer.linearize(bialetti_graph, DepthSpec(mode=DepthMode.FULL))
     for s in steps[:-1]:
         assert len(s.actions) >= 1
-        assert s.continues_as is not None
-    assert steps[-1].continues_as is None  # terminal step
+        assert len(s.continues_as) >= 1
+    assert steps[-1].continues_as == ()  # terminal step: no continuation
 
 
 def test_first_step_is_the_root_operation(bialetti_graph):
@@ -152,7 +154,7 @@ def test_manual_keeps_designated_node_whole(bialetti_graph):
     it must then appear as a kept_whole output and the guide must be shorter.
     """
     full = linearizer.linearize(bialetti_graph, DepthSpec(mode=DepthMode.FULL))
-    target_id = full[0].continues_as.node_id  # the composite after step 1
+    target_id = full[0].continues_as[0].node_id  # the composite after step 1
     manual = linearizer.linearize(
         bialetti_graph,
         DepthSpec(mode=DepthMode.MANUAL, keep_whole_ids=(target_id,)),
